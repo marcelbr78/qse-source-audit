@@ -23,10 +23,13 @@ class StrategyConfig:
     max_realized_volatility: float | None = None
     disabled_strategy_ids: tuple[str, ...] = ()
     min_warmup_events: int = 30
+    absorption_threshold: float = 0.0
+    confirmation_window_ns: int = 2_000_000_000
 
     def __post_init__(self):
         numeric=(self.max_spread_relative,self.min_depth,self.flow_threshold,self.return_threshold,
-                 self.institutional_activity_threshold,self.stale_after_ns,self.min_warmup_events)
+                 self.institutional_activity_threshold,self.stale_after_ns,self.min_warmup_events,
+                 self.absorption_threshold,self.confirmation_window_ns)
         if any(not math.isfinite(float(x)) for x in numeric):
             raise ValueError("non_finite_strategy_parameter")
         if self.stale_after_ns <= 0 or self.max_spread_relative <= 0 or self.min_depth < 0:
@@ -35,6 +38,10 @@ class StrategyConfig:
             raise ValueError("invalid_strategy_experimental_threshold")
         if not 0 <= self.institutional_activity_threshold <= 100:
             raise ValueError("invalid_institutional_activity_threshold")
+        if self.absorption_threshold < 0 or self.absorption_threshold > 1:
+            raise ValueError("invalid_absorption_threshold")
+        if self.confirmation_window_ns <= 0:
+            raise ValueError("invalid_confirmation_window")
         if self.max_realized_volatility is not None and (not math.isfinite(self.max_realized_volatility) or self.max_realized_volatility <= 0):
             raise ValueError("invalid_max_realized_volatility")
         if self.min_warmup_events < 3:
@@ -86,6 +93,7 @@ class StrategyEngine:
     """
     def __init__(self, config: StrategyConfig | None = None):
         self.config = config or StrategyConfig()
+        self._absorption_pending: dict[str, dict] = {}
         self._catalog = self._build_catalog()
 
     def catalog(self) -> dict:
@@ -150,12 +158,86 @@ class StrategyEngine:
         elif now_ns is not None and (stamp > now_ns or now_ns-stamp > c.stale_after_ns): blockers.append("market_vector_stale_or_future")
         return blockers
 
-    def evaluate(self, vector: dict, intelligence: dict | None = None, *, now_ns: int | None = None) -> dict:
+    @staticmethod
+    def _quality_scope(vector: dict, blockers: list[str]) -> dict:
+        """Separate current-window quality from session/feed provenance and eligibility."""
+        q = vector.get("quality", {})
+        d = vector.get("diagnostics", {})
+        window_ok = q.get("status") == "observed" and not any(
+            d.get(key, 0) for key in ("missing_receive_timestamp_count", "receive_clock_regressions",
+                                       "invalid_sequence_order_count", "observed_gaps_over_threshold"))
+        session_ok = d.get("connected_state") is True and not bool(d.get("disconnect_events")) \
+            and not bool(d.get("observed_gaps_over_threshold"))
+        return {
+            "current_window": {"status": "observed" if window_ok else "degraded",
+                               "reason": None if window_ok else "current_prefix_has_quality_or_timing_issue"},
+            "session": {"status": "observed" if session_ok else "degraded",
+                         "reason": None if session_ok else "session_contains_gap_disconnect_or_order_issue"},
+            "feed_provenance": {"status": q.get("market_feed_completeness", "not_validated"),
+                                 "reason": "independent_source_comparison_not_available"},
+            "operational_eligibility": {"eligible": not bool(blockers),
+                                         "reason": None if not blockers else "quality_or_risk_gates_blocked"},
+        }
+
+    def _absorption_temporal_step(self, vector: dict, now_ns: int | None) -> dict:
+        """Causal two-phase proxy: initial adverse flow, then later reversal."""
+        symbol = str(vector.get("symbol") or "")
+        stamp = vector.get("replay_virtual_ns") if vector.get("mode") == "REPLAY" \
+            and type(vector.get("replay_virtual_ns")) is int else vector.get("receive_utc_ns")
+        flow, flow_ok = _feature(vector, "signed_trade_imbalance_1000ms")
+        ret, ret_ok = _feature(vector, "price_return_1000ms")
+        reversal, reversal_ok = _feature(vector, "short_term_reversal_1000ms")
+        absorption, absorption_ok = _feature(vector, "absorption_proxy")
+        diagnostics = vector.get("diagnostics", {})
+        if diagnostics.get("observed_gaps_over_threshold") or diagnostics.get("disconnect_events"):
+            self._absorption_pending.pop(symbol, None)
+            return {"status": "gap_invalidated", "initial": None, "confirmation": None,
+                    "reason": "gap_or_disconnect_cleared_pending_confirmation"}
+        pending = self._absorption_pending.get(symbol)
+        expired = False
+        if pending and type(stamp) is int and stamp - pending["timestamp_ns"] > self.config.confirmation_window_ns:
+            self._absorption_pending.pop(symbol, None)
+            pending = None
+            expired = True
+        if pending and type(stamp) is int and stamp > pending["timestamp_ns"]:
+            confirmed = ((pending["direction"] == "buy" and ret_ok and reversal_ok and ret is not None
+                          and reversal is not None and ret > 0 and reversal > 0) or
+                         (pending["direction"] == "sell" and ret_ok and reversal_ok and ret is not None
+                          and reversal is not None and ret < 0 and reversal > 0))
+            if confirmed:
+                self._absorption_pending.pop(symbol, None)
+                return {"status": "confirmed", "initial": pending, "confirmation": {
+                    "timestamp_ns": stamp, "event_id": vector.get("event_id"),
+                    "return": ret, "reversal": reversal}, "reason": "posterior_reversal_confirmed"}
+        initial = None
+        if type(stamp) is int and flow_ok and ret_ok and absorption_ok and flow is not None and ret is not None and absorption is not None and absorption > self.config.absorption_threshold:
+            if flow < -self.config.flow_threshold and ret <= 0:
+                initial = {"direction": "buy", "timestamp_ns": stamp, "event_id": vector.get("event_id"),
+                           "flow": flow, "return": ret, "absorption": absorption}
+            elif flow > self.config.flow_threshold and ret >= 0:
+                initial = {"direction": "sell", "timestamp_ns": stamp, "event_id": vector.get("event_id"),
+                           "flow": flow, "return": ret, "absorption": absorption}
+        if initial and not pending:
+            self._absorption_pending[symbol] = initial
+            return {"status": "initial_observed", "initial": initial, "confirmation": None,
+                    "reason": "adverse_flow_and_absorption_proxy_recorded"}
+        if expired:
+            return {"status": "expired", "initial": None, "confirmation": None,
+                    "reason": "confirmation_window_expired"}
+        if pending:
+            return {"status": "awaiting_confirmation", "initial": pending, "confirmation": None,
+                    "reason": "posterior_reversal_not_yet_confirmed"}
+        return {"status": "awaiting_initial", "initial": None, "confirmation": None,
+                "reason": "insufficient_initial_absorption_conditions"}
+
+    def evaluate(self, vector: dict, intelligence: dict | None = None, *, now_ns: int | None = None,
+                 research_only: bool = False) -> dict:
         symbol=str(vector.get("symbol") or "")
         mode=vector.get("mode")
         if not symbol or mode not in {"LIVE","REPLAY"}:
             raise ValueError("strategy_vector_missing_identity")
         blockers=self._quality_blockers(vector,now_ns)
+        temporal = self._absorption_temporal_step(vector, now_ns)
         f=vector.get("features",{})
         c=self.config
         price,price_valid=_feature(vector,"midprice")
@@ -166,7 +248,7 @@ class StrategyEngine:
         askdepth,ask_ok=_feature(vector,"book_depth_ask")
         if spread_ok and spread is not None and spread > c.max_spread_relative: blockers.append("spread_outside_experimental_limit")
         if bid_ok and ask_ok and (biddepth or 0)+(askdepth or 0) < c.min_depth: blockers.append("displayed_depth_below_experimental_minimum")
-        if blockers:
+        if blockers and not research_only:
             unique_blockers=list(dict.fromkeys(blockers))
             invalid_signals=[]
             for spec in self._catalog["strategies"]:
@@ -175,6 +257,8 @@ class StrategyEngine:
                     reference_price=price,params=asdict(c)))
             return {"engine_version":ENGINE_VERSION,"mode":mode,"symbol":symbol,"status":"INVALID",
                     "signals":invalid_signals,"quality_blockers":unique_blockers,"probabilities_available":False,
+                    "quality_scope":self._quality_scope(vector, unique_blockers),
+                    "temporal_confirmation": temporal,
                     "orders_enabled":False,"source_clock_used":False,"future_events_used":0,
                     "evaluation_clock":"replay_virtual_elapsed_ns" if mode=="REPLAY" and vector.get("replay_virtual_ns") is not None else "receive_utc_ns",
                     "exit_engine":{"status":"interface_only_no_position_state","active":False}}
@@ -209,9 +293,9 @@ class StrategyEngine:
         large_rank=large_trade.get("empirical_percentile_vs_past") if isinstance(large_trade,dict) else None
         large_trade_valid=isinstance(large_rank,(int,float)) and large_trade.get("status")=="adaptive_sample_ready"
         conditions={
-          "buy_absorption_reversal": (absorp_ok and flow_ok and ret1_ok and rev_ok and absorp is not None and flow is not None and ret1 is not None and reversal is not None and flow < -c.flow_threshold and ret1>0 and reversal>0,
+          "buy_absorption_reversal": (temporal["status"] == "confirmed" and temporal.get("initial", {}).get("direction") == "buy" and absorp_ok and flow_ok and ret1_ok and rev_ok and absorp is not None and flow is not None and ret1 is not None and reversal is not None,
               "BUY",2,["signed_trade_imbalance_1000ms < -flow_threshold","price_return_1000ms > 0","short_term_reversal_1000ms > 0 (confirmação posterior)"],"proxy de fluxo contrário seguido de reversão temporal; não prova absorção passiva"),
-          "sell_absorption_reversal": (absorp_ok and flow_ok and ret1_ok and rev_ok and absorp is not None and flow is not None and ret1 is not None and reversal is not None and flow > c.flow_threshold and ret1<0 and reversal>0,
+          "sell_absorption_reversal": (temporal["status"] == "confirmed" and temporal.get("initial", {}).get("direction") == "sell" and absorp_ok and flow_ok and ret1_ok and rev_ok and absorp is not None and flow is not None and ret1 is not None and reversal is not None,
               "SELL",2,["signed_trade_imbalance_1000ms > flow_threshold","price_return_1000ms < 0","short_term_reversal_1000ms > 0 (confirmação posterior)"],"proxy de fluxo contrário seguido de reversão temporal; não prova absorção passiva"),
           "buy_flow_continuation": (flow_ok and micro_ok and ret1_ok and flow is not None and micro is not None and ret1 is not None and flow>c.flow_threshold and micro>0 and ret1>0,
               "BUY",2,["positive signed flow","positive microprice deviation","positive observed return"],"conjunction across flow, quote and price domains"),
@@ -257,7 +341,14 @@ class StrategyEngine:
                 cond=None
             if name=="institutional_flow_continuation" and not (activity_valid and large_trade_valid):
                 cond=None
-            signals.append(emit(name,cond,side,horizon,entry,why))
+            signal = emit(name,cond,side,horizon,entry,why)
+            if name in {"buy_absorption_reversal", "sell_absorption_reversal"} and temporal["status"] != "confirmed":
+                signal["reason"] = temporal["reason"]
+                signal["temporal_confirmation"] = temporal
+            if research_only:
+                signal.update({"research_only": True, "operational_eligible": False,
+                               "quality_blockers": list(dict.fromkeys(blockers))})
+            signals.append(signal)
         for name,feature in unavailable.items():
             signals.append(_score(name,"1.0.0","INVALID",vector,reason=f"unavailable:{feature}",
                 invalidation=[f"{feature} unavailable"],reference_price=price,params=asdict(c)))
@@ -266,8 +357,13 @@ class StrategyEngine:
         if active:
             directions={s["state"] for s in active}
             overall=next(iter(directions)) if len(directions)==1 else "HOLD"
-        return {"engine_version":ENGINE_VERSION,"mode":mode,"symbol":symbol,"status":overall,
-          "signals":signals,"quality_blockers":[],"probabilities_available":False,
+        unique_blockers = list(dict.fromkeys(blockers))
+        return {"engine_version":ENGINE_VERSION,"mode":mode,"symbol":symbol,
+          "status":"RESEARCH_ONLY" if research_only else overall,
+          "signals":signals,"quality_blockers":unique_blockers if research_only else [],
+          "quality_scope":self._quality_scope(vector, unique_blockers if research_only else []),"probabilities_available":False,
+          "temporal_confirmation": temporal,
+          "research_only":research_only,"operational_eligible":False if research_only else not bool(blockers),
           "confluence":{"state":"not_scored","reason":"no empirically estimated covariance weights or OOS validation; correlated features are not summed"},
           "economic_expectancy":{"value":None,"status":"unavailable_without_calibrated_probabilities_and_execution_costs",
              "formula":"p_win * mean_win - p_loss * mean_loss - spread - slippage - fees - latency/partial-fill costs"},
@@ -278,8 +374,10 @@ class StrategyEngine:
 
 
 def build_strategy_response(vector: dict | None, intelligence: dict | None = None,
-                            *, now_ns: int | None = None, engine: StrategyEngine | None = None) -> dict:
+                            *, now_ns: int | None = None, engine: StrategyEngine | None = None,
+                            research_only: bool = False) -> dict:
     if vector is None:
         return {"engine_version":ENGINE_VERSION,"status":"INVALID","signals":[],"reason":"no_observed_events",
                 "orders_enabled":False,"probabilities_available":False}
-    return (engine or StrategyEngine()).evaluate(vector,intelligence,now_ns=now_ns)
+    return (engine or StrategyEngine()).evaluate(vector,intelligence,now_ns=now_ns,
+                                                  research_only=research_only)

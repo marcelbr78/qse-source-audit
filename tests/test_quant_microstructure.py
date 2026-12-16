@@ -7,6 +7,7 @@ from auditor.quant_microstructure import (
     CausalNormalizer, MicrostructureConfig, MicrostructureFeatureEngine,
 )
 from auditor.liquidity_metrics import book_imbalance, microprice, order_flow_imbalance
+from auditor.instrument_specs import instrument_spec
 from engine_interfaces import normalize_market_event
 
 
@@ -46,6 +47,23 @@ class QuantMicrostructureTests(unittest.TestCase):
         self.assertAlmostEqual(f["microprice_deviation_ticks"]["value"], 1/6)
         self.assertFalse(f["mlofi_mbp_proxy"]["valid"])
         self.assertFalse(f["source_clock_features"]["valid"])
+
+    def test_absorption_proxy_uses_compatible_price_tick_units_for_win_and_wdo(self):
+        # The numerator is dimensionless imbalance; the denominator uses an
+        # observed price displacement expressed in contract ticks.
+        win_spec = instrument_spec("WINZ26")
+        wdo_spec = instrument_spec("WDOF27")
+        self.assertEqual((win_spec.tick_size, wdo_spec.tick_size), (5.0, 0.5))
+        win = MicrostructureFeatureEngine(MicrostructureConfig("WINZ26", "LIVE", tick_size=win_spec.tick_size))
+        wdo = MicrostructureFeatureEngine(MicrostructureConfig("WDOF27", "LIVE", tick_size=wdo_spec.tick_size))
+        win_value = win._absorption_proxy({"1000ms": {"valid": True,
+            "features": {"signed_trade_imbalance_1000ms": 0.5},
+            "start_mid": 100000.0, "end_mid": 100010.0}})
+        wdo_value = wdo._absorption_proxy({"1000ms": {"valid": True,
+            "features": {"signed_trade_imbalance_1000ms": 0.5},
+            "start_mid": 5.0, "end_mid": 5.5}})
+        self.assertAlmostEqual(win_value, 0.5 / 3.0)  # 10 / 5 = 2 ticks
+        self.assertAlmostEqual(wdo_value, 0.5 / 2.0)  # 0.5 / 0.5 = 1 tick
 
     def test_snapshot_ofi_and_mlofi_use_consecutive_mbp_only(self):
         rows = [self.snapshot(1, 0), self.snapshot(2, 50, bid_size=12, ask_size=4)]
@@ -192,7 +210,19 @@ class QuantMicrostructureTests(unittest.TestCase):
         f=vectors[-1]["features"]
         self.assertFalse(f["cumulative_volume_delta_session"]["valid"])
         self.assertEqual(vectors[-1]["diagnostics"]["disconnect_events"],1)
-        self.assertEqual(vectors[-1]["quality"]["status"],"degraded")
+        self.assertEqual(vectors[-1]["quality"]["status"],"observed")
+        self.assertFalse(vectors[-1]["features"]["cumulative_volume_delta_session"]["valid"])
+
+    def test_clean_window_recovers_after_gap_while_session_quality_stays_incomplete(self):
+        rows=[self.trade(1,0,100,2),
+              self.raw(2,3000,"collector_status",bridge_connected=False),
+              self.raw(3,3050,"collector_status",bridge_connected=True),
+              self.trade(4,3150,101,2), self.trade(5,3250,102,2)]
+        _,vectors=self.vectors(rows)
+        recovered=vectors[-1]
+        self.assertEqual(recovered["quality"]["status"],"observed")
+        self.assertFalse(recovered["features"]["cumulative_volume_delta_session"]["valid"])
+        self.assertGreaterEqual(recovered["diagnostics"]["disconnect_events"],1)
 
     def test_source_clock_not_used_and_missing_receive_time_invalidates_windows(self):
         row=self.trade(1,0,100,2); row.pop("bridge_received_utc_ns")

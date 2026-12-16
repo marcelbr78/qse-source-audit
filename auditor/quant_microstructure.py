@@ -1120,7 +1120,10 @@ class MicrostructureFeatureEngine:
             "features":features,
             "windows":{"time":time_windows,"events":event_windows,"volume":volume_windows},
             "diagnostics":diagnostics,
-            "quality":{"status":"degraded" if gap or not clock_valid or self.connected is False or not self.session_accumulators_complete else "observed",
+            # Session aggregates remain invalid when the session start/gaps are
+            # incomplete, but a later clean window can recover independently.
+            # Operational eligibility still sees the session/feed gates.
+            "quality":{"status":"degraded" if gap or not clock_valid or self.connected is False else "observed",
                 "clock_source":"replay_virtual_elapsed_ns" if uses_virtual_clock else "receive_utc_ns",
                 "source_clock_features_enabled":False,
                 "future_events_used":0,"cursor_prefix_only":self.config.mode=="REPLAY",

@@ -329,7 +329,11 @@ class BacktestEngine:
                 signal_states[state] = signal_states.get(state, 0) + 1
                 reason = signal.get("reason")
                 if reason:
-                    signal_reasons[str(reason)[:120]] = signal_reasons.get(str(reason)[:120], 0) + 1
+                    # Keep the complete, sanitized blocker string. These are
+                    # low-cardinality causal reasons and truncation made the
+                    # published result impossible to audit precisely.
+                    reason_key = str(reason)[:512]
+                    signal_reasons[reason_key] = signal_reasons.get(reason_key, 0) + 1
                 for name, decision in (signal.get("indicator_decisions") or {}).items():
                     status = str(decision.get("status", "unknown")) if isinstance(decision, dict) else "unknown"
                     bucket = indicator_decision_counts.setdefault(str(name), {})
@@ -350,7 +354,7 @@ class BacktestEngine:
                             "heuristic_score": _f(signal.get("heuristic_score")),
                             "horizon_seconds": signal.get("horizon_seconds"),
                             "signal_id": str(signal.get("signal_id") or ""),
-                            "reason": str(signal.get("reason") or "")[:120],
+                            "reason": str(signal.get("reason") or "")[:512],
                         })
                     else:
                         signal_trace_truncated = True

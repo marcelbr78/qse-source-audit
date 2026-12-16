@@ -50,6 +50,103 @@ class StrategyEngineTests(unittest.TestCase):
         self.assertEqual(result["future_events_used"],0)
         self.assertFalse(result["orders_enabled"])
 
+    def test_absorption_reversal_requires_later_causal_confirmation(self):
+        engine = StrategyEngine(StrategyConfig(max_realized_volatility=1.0))
+        initial = vector(signed_trade_imbalance_1000ms=-0.8, price_return_1000ms=-0.001,
+                         absorption_proxy=0.2, short_term_reversal_1000ms=0.0)
+        result = engine.evaluate(initial, now_ns=10_000_000_000)
+        signal = next(s for s in result["signals"] if s["strategy_id"] == "buy_absorption_reversal")
+        self.assertEqual(signal["state"], "HOLD")
+        self.assertEqual(result["temporal_confirmation"]["status"], "initial_observed")
+        confirmed = vector(signed_trade_imbalance_1000ms=0.1, price_return_1000ms=0.001,
+                           absorption_proxy=0.1, short_term_reversal_1000ms=0.0002)
+        confirmed["receive_utc_ns"] = 10_100_000_000
+        result = engine.evaluate(confirmed, now_ns=10_100_000_000)
+        signal = next(s for s in result["signals"] if s["strategy_id"] == "buy_absorption_reversal")
+        self.assertEqual(signal["state"], "BUY")
+        self.assertEqual(result["temporal_confirmation"]["status"], "confirmed")
+
+    def test_absorption_temporal_edge_cases_and_symmetry(self):
+        cfg = StrategyConfig(max_realized_volatility=1.0, confirmation_window_ns=100)
+        # Simultaneous adverse flow and reversal has no posterior sequence.
+        simultaneous = StrategyEngine(cfg)
+        v = vector(signed_trade_imbalance_1000ms=-0.8, price_return_1000ms=0.001,
+                   absorption_proxy=0.2, short_term_reversal_1000ms=0.2)
+        self.assertEqual(simultaneous.evaluate(v, now_ns=10_000_000_000)["temporal_confirmation"]["status"], "awaiting_initial")
+        # Confirmation before the initial event cannot create a signal.
+        before = StrategyEngine(cfg)
+        pre = vector(signed_trade_imbalance_1000ms=0.1, price_return_1000ms=0.001,
+                     absorption_proxy=0.1, short_term_reversal_1000ms=0.2)
+        pre_result = before.evaluate(pre, now_ns=10_000_000_000)
+        self.assertEqual(next(s for s in pre_result["signals"] if s["strategy_id"] == "buy_absorption_reversal")["state"], "HOLD")
+        # Initial event expires without a valid confirmation.
+        initial = vector(signed_trade_imbalance_1000ms=-0.8, price_return_1000ms=-0.001,
+                         absorption_proxy=0.2, short_term_reversal_1000ms=0.0)
+        before.evaluate(initial, now_ns=10_000_000_000)
+        expired = vector(signed_trade_imbalance_1000ms=0.1, price_return_1000ms=0.0,
+                         absorption_proxy=0.1, short_term_reversal_1000ms=0.0)
+        expired["receive_utc_ns"] = 10_000_000_200
+        self.assertEqual(before.evaluate(expired, now_ns=10_000_000_200)["temporal_confirmation"]["status"], "expired")
+        # A gap clears the pending state.
+        gap = StrategyEngine(cfg); gap.evaluate(initial, now_ns=10_000_000_000)
+        broken = vector(signed_trade_imbalance_1000ms=0.1, price_return_1000ms=0.001,
+                        absorption_proxy=0.1, short_term_reversal_1000ms=0.2)
+        broken["receive_utc_ns"] = 10_000_000_050
+        broken["diagnostics"]["observed_gaps_over_threshold"] = 1
+        self.assertEqual(gap.evaluate(broken, now_ns=10_000_000_050)["temporal_confirmation"]["status"], "gap_invalidated")
+        # Symmetric sell sequence.
+        sell = StrategyEngine(StrategyConfig(max_realized_volatility=1.0))
+        sell_initial = vector(signed_trade_imbalance_1000ms=0.8, price_return_1000ms=0.001,
+                              absorption_proxy=0.2, short_term_reversal_1000ms=0.0)
+        sell.evaluate(sell_initial, now_ns=10_000_000_000)
+        sell_confirm = vector(signed_trade_imbalance_1000ms=-0.1, price_return_1000ms=-0.001,
+                              absorption_proxy=0.1, short_term_reversal_1000ms=0.0002)
+        sell_confirm["receive_utc_ns"] = 10_100_000_000
+        out = sell.evaluate(sell_confirm, now_ns=10_100_000_000)
+        self.assertEqual(next(s for s in out["signals"] if s["strategy_id"] == "sell_absorption_reversal")["state"], "SELL")
+
+    def test_absorption_threshold_and_missing_data_are_explicit(self):
+        engine = StrategyEngine(StrategyConfig(absorption_threshold=0.3, max_realized_volatility=1.0))
+        low = vector(signed_trade_imbalance_1000ms=-0.8, price_return_1000ms=-0.001,
+                     absorption_proxy=0.2, short_term_reversal_1000ms=0.0)
+        result = engine.evaluate(low, now_ns=10_000_000_000)
+        self.assertEqual(result["temporal_confirmation"]["status"], "awaiting_initial")
+        missing = vector(signed_trade_imbalance_1000ms=-0.8, price_return_1000ms=-0.001,
+                         absorption_proxy=None, short_term_reversal_1000ms=0.0)
+        missing["features"]["absorption_proxy"]["valid"] = False
+        self.assertEqual(StrategyEngine(StrategyConfig(max_realized_volatility=1.0)).evaluate(
+            missing, now_ns=10_000_000_000)["temporal_confirmation"]["status"], "awaiting_initial")
+
+    def test_return_threshold_is_dimensionless_and_only_changes_return_rules(self):
+        vector_with_return = vector(volatility_scaled_return_5000ms=0.8,
+                                   signed_trade_imbalance_1000ms=0.8,
+                                   volume_intensity_1000ms=3.0)
+        low = StrategyEngine(StrategyConfig(return_threshold=0.5,
+                                            max_realized_volatility=1.0)).evaluate(
+            vector_with_return, now_ns=10_100_000_000)
+        high = StrategyEngine(StrategyConfig(return_threshold=0.9,
+                                             max_realized_volatility=1.0)).evaluate(
+            vector_with_return, now_ns=10_100_000_000)
+        low_signal = next(s for s in low["signals"] if s["strategy_id"] == "flow_confirmed_breakout")
+        high_signal = next(s for s in high["signals"] if s["strategy_id"] == "flow_confirmed_breakout")
+        self.assertEqual(low_signal["state"], "BUY")
+        self.assertEqual(high_signal["state"], "HOLD")
+
+    def test_research_only_exposes_candidates_without_relaxing_operational_gate(self):
+        v = vector(signed_trade_imbalance_1000ms=-0.8,
+                   price_return_1000ms=0.001,
+                   absorption_proxy=0.2,
+                   short_term_reversal_1000ms=0.0002)
+        v["quality"]["market_feed_completeness"] = "not_validated"
+        result = StrategyEngine(StrategyConfig(max_realized_volatility=1.0)).evaluate(
+            v, now_ns=10_100_000_000, research_only=True)
+        self.assertEqual(result["status"], "RESEARCH_ONLY")
+        self.assertFalse(result["operational_eligible"])
+        self.assertIn("market_feed_completeness_unvalidated", result["quality_blockers"])
+        candidate = next(s for s in result["signals"] if s["strategy_id"] == "buy_absorption_reversal")
+        self.assertTrue(candidate["research_only"])
+        self.assertFalse(candidate["operational_eligible"])
+
     def test_adaptive_institutional_proxy_requires_data_and_never_claims_identity(self):
         intelligence={"institutional_flow":{
           "institutional_activity_score":{"value":90.0,"valid":True,"probability":False},
