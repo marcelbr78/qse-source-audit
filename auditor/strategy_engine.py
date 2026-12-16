@@ -179,7 +179,7 @@ class StrategyEngine:
                                          "reason": None if not blockers else "quality_or_risk_gates_blocked"},
         }
 
-    def _absorption_temporal_step(self, vector: dict, now_ns: int | None) -> dict:
+    def _absorption_temporal_step(self, vector: dict, now_ns: int | None, *, allow_initial: bool = True) -> dict:
         """Causal two-phase proxy: initial adverse flow, then later reversal."""
         symbol = str(vector.get("symbol") or "")
         stamp = vector.get("replay_virtual_ns") if vector.get("mode") == "REPLAY" \
@@ -193,6 +193,10 @@ class StrategyEngine:
             self._absorption_pending.pop(symbol, None)
             return {"status": "gap_invalidated", "initial": None, "confirmation": None,
                     "reason": "gap_or_disconnect_cleared_pending_confirmation"}
+        if not allow_initial:
+            self._absorption_pending.pop(symbol, None)
+            return {"status": "blocked_by_quality", "initial": None, "confirmation": None,
+                    "reason": "operational_quality_gate_blocks_temporal_candidate"}
         pending = self._absorption_pending.get(symbol)
         expired = False
         if pending and type(stamp) is int and stamp - pending["timestamp_ns"] > self.config.confirmation_window_ns:
@@ -237,7 +241,8 @@ class StrategyEngine:
         if not symbol or mode not in {"LIVE","REPLAY"}:
             raise ValueError("strategy_vector_missing_identity")
         blockers=self._quality_blockers(vector,now_ns)
-        temporal = self._absorption_temporal_step(vector, now_ns)
+        temporal = self._absorption_temporal_step(vector, now_ns,
+                                                  allow_initial=research_only or not blockers)
         f=vector.get("features",{})
         c=self.config
         price,price_valid=_feature(vector,"midprice")
