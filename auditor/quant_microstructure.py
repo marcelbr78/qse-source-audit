@@ -94,7 +94,7 @@ BASE_SPECS = {
     "aggressor_run_volume": _spec("aggressor_run_volume", "sum volume in current explicit-direction run", "MT5 volume"),
     "source_clock_features": _spec("source_clock_features", "Disabled until MT5 source timestamp semantics are independently validated", "unavailable", "unavailable", "source_time_msc", limitations="Original source_time_msc is preserved, but never converted or used for durations."),
     "ofi_bbo_snapshot": _spec("ofi_bbo_snapshot", "Top-of-book CK&S event formula applied to consecutive observed snapshots", "MT5 volume", "proxy_inference", "consecutive MBP snapshots", limitations="Snapshot proxy; intermediate order events are not observed."),
-    "absorption_proxy": _spec("absorption_proxy", "abs(explicit signed-trade imbalance)/(1+abs(1s log return in ticks))", "dimensionless proxy", "proxy_inference", "explicit flags + observed quote", limitations="Does not prove passive absorption or hidden liquidity."),
+    "absorption_proxy": _spec("absorption_proxy", "abs(explicit signed-trade imbalance)/(1+abs(last_mid-first_mid)/tick_size)", "dimensionless proxy", "proxy_inference", "explicit flags + observed quote", limitations="Uses observed price displacement in contract ticks; does not prove passive absorption or hidden liquidity."),
     "liquidity_exhaustion_proxy": _spec("liquidity_exhaustion_proxy", "Disabled pending validated causal linkage of depth shocks to trades", "unavailable", "proxy_inference", "MBP + trades"),
     "liquidity_sweep_proxy": _spec("liquidity_sweep_proxy", "Disabled without event-level trade-to-depth consumption linkage", "unavailable", "proxy_inference", "MBP + trades"),
     "price_flow_divergence_proxy": _spec("price_flow_divergence_proxy", "Disabled until adequate concurrent receive-time pairs exist", "unavailable", "proxy_inference", "signed trades + quotes"),
@@ -825,6 +825,7 @@ class MicrostructureFeatureEngine:
                     "velocity": velocity, "trade_intensity": values[f"trade_intensity_{suffix}"],
                     "price_return": current_return}
             time_windows[suffix] = {"duration_ms": duration_ms, "coverage_ms": round(coverage_ms, 3),
+                "start_mid": start_mid, "end_mid": end_mid,
                 "observed_events": int(stats["events"]), "valid": enough,
                 "reason": None if enough else "clock_gap_warmup_or_incomplete_window",
                 "features": {key: (value if value is not None and _json_finite(value) and enough else None)
@@ -944,7 +945,7 @@ class MicrostructureFeatureEngine:
             "valid":self._absorption_proxy(time_windows) is not None,"validity":"valid" if self._absorption_proxy(time_windows) is not None else "invalid",
             "reason":None if self._absorption_proxy(time_windows) is not None else "insufficient_valid_1s_window",
             "data_class":"proxy_inference","provenance":"explicit signed trades + observed mid displacement",
-            "formula":"abs(signed volume)/classified volume divided by (1+abs(mid return in ticks)); 1s observed window",
+            "formula":"abs(signed trade imbalance)/(1+abs(last_mid-first_mid)/tick_size); 1s observed window",
             "coverage_count":time_windows.get("1000ms",{}).get("observed_events"),"age_ns":0,"quality":"degraded" if gap else "observed",
             "method":"does not prove passive absorption or hidden orders"}
         features["liquidity_withdrawal_proxy"]={"value":self._book_features.get("liquidity_withdrawal_proxy"),
@@ -980,11 +981,15 @@ class MicrostructureFeatureEngine:
         if not window.get("valid"): return None
         values=window.get("features",{})
         imbalance=values.get("signed_trade_imbalance_1000ms")
-        ret=values.get("price_return_1000ms")
-        if imbalance is None or ret is None: return None
+        if imbalance is None: return None
         tick=self.config.tick_size
         if tick is None: return None
-        return abs(imbalance)/(1+abs(ret)/tick)
+        start=window.get("start_mid")
+        end=window.get("end_mid")
+        if start is None or end is None or not math.isfinite(float(start)) or not math.isfinite(float(end)):
+            return None
+        displacement_ticks=abs(float(end)-float(start))/tick
+        return abs(imbalance)/(1+displacement_ticks)
 
     def on_event(self, event: MarketEvent) -> dict:
         if event.symbol != self.config.symbol:

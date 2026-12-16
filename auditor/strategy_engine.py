@@ -97,8 +97,8 @@ class StrategyEngine:
     def _build_catalog(self) -> dict:
         c = self.config
         strategies = [
-            ("buy_absorption_reversal", "Absorção compradora seguida de reversão", ["absorption_proxy", "signed_trade_imbalance_1000ms", "price_return_1000ms"], "experimental_rule"),
-            ("sell_absorption_reversal", "Absorção vendedora seguida de reversão", ["absorption_proxy", "signed_trade_imbalance_1000ms", "price_return_1000ms"], "experimental_rule"),
+            ("buy_absorption_reversal", "Absorção compradora seguida de reversão", ["absorption_proxy", "signed_trade_imbalance_1000ms", "price_return_1000ms", "short_term_reversal_1000ms"], "experimental_rule"),
+            ("sell_absorption_reversal", "Absorção vendedora seguida de reversão", ["absorption_proxy", "signed_trade_imbalance_1000ms", "price_return_1000ms", "short_term_reversal_1000ms"], "experimental_rule"),
             ("buy_flow_continuation", "Continuidade do fluxo comprador", ["signed_trade_imbalance_1000ms", "microprice_deviation_ticks", "price_return_1000ms"], "experimental_rule"),
             ("sell_flow_continuation", "Continuidade do fluxo vendedor", ["signed_trade_imbalance_1000ms", "microprice_deviation_ticks", "price_return_1000ms"], "experimental_rule"),
             ("institutional_flow_continuation", "Continuidade de fluxo anômalo adaptativo", ["large_trade.empirical_percentile_vs_past", "institutional_activity_score", "signed_trade_imbalance_1000ms", "price_return_1000ms"], "experimental_rule_requires_warmup"),
@@ -209,10 +209,10 @@ class StrategyEngine:
         large_rank=large_trade.get("empirical_percentile_vs_past") if isinstance(large_trade,dict) else None
         large_trade_valid=isinstance(large_rank,(int,float)) and large_trade.get("status")=="adaptive_sample_ready"
         conditions={
-          "buy_absorption_reversal": (absorp_ok and flow_ok and ret1_ok and absorp is not None and flow is not None and ret1 is not None and absorp>0 and flow < -c.flow_threshold and ret1>0,
-              "BUY",2,["absorption_proxy > 0","signed_trade_imbalance_1000ms < -flow_threshold","price_return_1000ms > 0"],"absorption/turn pattern proxy; does not prove passive absorption"),
-          "sell_absorption_reversal": (absorp_ok and flow_ok and ret1_ok and absorp is not None and flow is not None and ret1 is not None and absorp>0 and flow > c.flow_threshold and ret1<0,
-              "SELL",2,["absorption_proxy > 0","signed_trade_imbalance_1000ms > flow_threshold","price_return_1000ms < 0"],"absorption/turn pattern proxy; does not prove passive absorption"),
+          "buy_absorption_reversal": (absorp_ok and flow_ok and ret1_ok and rev_ok and absorp is not None and flow is not None and ret1 is not None and reversal is not None and flow < -c.flow_threshold and ret1>0 and reversal>0,
+              "BUY",2,["signed_trade_imbalance_1000ms < -flow_threshold","price_return_1000ms > 0","short_term_reversal_1000ms > 0 (confirmação posterior)"],"proxy de fluxo contrário seguido de reversão temporal; não prova absorção passiva"),
+          "sell_absorption_reversal": (absorp_ok and flow_ok and ret1_ok and rev_ok and absorp is not None and flow is not None and ret1 is not None and reversal is not None and flow > c.flow_threshold and ret1<0 and reversal>0,
+              "SELL",2,["signed_trade_imbalance_1000ms > flow_threshold","price_return_1000ms < 0","short_term_reversal_1000ms > 0 (confirmação posterior)"],"proxy de fluxo contrário seguido de reversão temporal; não prova absorção passiva"),
           "buy_flow_continuation": (flow_ok and micro_ok and ret1_ok and flow is not None and micro is not None and ret1 is not None and flow>c.flow_threshold and micro>0 and ret1>0,
               "BUY",2,["positive signed flow","positive microprice deviation","positive observed return"],"conjunction across flow, quote and price domains"),
           "sell_flow_continuation": (flow_ok and micro_ok and ret1_ok and flow is not None and micro is not None and ret1 is not None and flow < -c.flow_threshold and micro<0 and ret1<0,
@@ -232,8 +232,8 @@ class StrategyEngine:
               "BUY" if ret1 and ret1>0 else "SELL",2,["short_term_reversal_1000ms > 0","direction follows current return after sign change","spread within configured limit"],"experimental reversal proxy; no calibrated edge"),
         }
         required_by_rule={
-          "buy_absorption_reversal": ("absorption_proxy","signed_trade_imbalance_1000ms","price_return_1000ms"),
-          "sell_absorption_reversal": ("absorption_proxy","signed_trade_imbalance_1000ms","price_return_1000ms"),
+          "buy_absorption_reversal": ("absorption_proxy","signed_trade_imbalance_1000ms","price_return_1000ms","short_term_reversal_1000ms"),
+          "sell_absorption_reversal": ("absorption_proxy","signed_trade_imbalance_1000ms","price_return_1000ms","short_term_reversal_1000ms"),
           "buy_flow_continuation": ("signed_trade_imbalance_1000ms","microprice_deviation_ticks","price_return_1000ms"),
           "sell_flow_continuation": ("signed_trade_imbalance_1000ms","microprice_deviation_ticks","price_return_1000ms"),
           "institutional_flow_continuation": ("signed_trade_imbalance_1000ms","price_return_1000ms"),
