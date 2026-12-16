@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1018">
+  <title>Quant Scalping Engine · Central técnica</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#dashboard" aria-label="Quant Scalping Engine">
+        <span class="brand-mark">Q</span>
+        <span><strong>QUANT ENGINE</strong><small>MARKET DATA LAB</small></span>
+      </a>
+      <div class="nav-label">MONITORAMENTO</div>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <button class="nav-item active" data-view="dashboard"><span>◫</span>Visão geral</button>
+        <button class="nav-item" data-view="quality"><span>≋</span>Qualidade do feed</button>
+        <button class="nav-item" data-view="market"><span>⌁</span>Market data explorer</button>
+        <button class="nav-item" data-view="b3"><span>▤</span>Auditoria B3</button>
+        <button class="nav-item" data-view="heatmap"><span>▦</span>Liquidity Engine</button>
+        <button class="nav-item" data-view="microstructure"><span>∑</span>Microstructure Lab</button>
+        <button class="nav-item" data-view="intelligence"><span>◈</span>Intelligence Lab</button>
+        <button class="nav-item" data-view="strategy"><span>↗</span>Strategy Lab</button>
+        <button class="nav-item" data-view="backtest"><span>◷</span>Backtesting Lab</button>
+        <button class="nav-item" data-view="paper"><span>▣</span>Paper Trading & Risk</button>
+      </nav>
+      <div class="nav-label">ENGENHARIA</div>
+      <nav class="main-nav" aria-label="Ferramentas de engenharia">
+        <button class="nav-item" data-view="reports"><span>▧</span>Relatórios técnicos</button>
+        <a class="nav-item" href="/manual/"><span>▤</span>Manual de utilização</a>
+        <button class="nav-item" data-view="ai"><span>⌘</span>AI Development Center</button>
+        <button class="nav-item" data-view="future"><span>◇</span>Laboratório quant</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="read-only"><span class="shield">✓</span><span><b>Somente leitura</b><small>Execução financeira desativada</small></span></div>
+        <div class="version">QUANT SCALPING ENGINE <span>V1</span></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">Q</span><b>QUANT ENGINE</b></div>
+        <div class="crumb"><span class="live-dot"></span><span id="connection-label">Conectando à ponte local…</span></div>
+        <div class="top-actions"><span class="timezone-chip">Host · America/Sao_Paulo</span><span class="updated-label">Atualizado <b id="updated-at">—</b></span></div>
+      </header>
+
+      <section class="view active" id="view-dashboard">
+        <div class="page-heading"><div><div class="eyebrow">OPERAÇÃO · VISÃO CONSOLIDADA</div><h1>Central de mercado</h1><p>Acompanhe a coleta real, o estado da infraestrutura e as auditorias persistidas.</p></div><div class="read-badge"><span>●</span> LIVE · READ ONLY</div></div>
+        <div class="alert-strip" id="market-time-note"><span class="alert-icon">i</span><span>Fuso do servidor MT5 não está instrumentado. Horário BRT abaixo corresponde ao host Linux.</span></div>
+        <div class="metric-grid">
+          <article class="metric-card"><div class="metric-title">Ticks observados <span>●</span></div><div class="metric-value" id="ticks-rate">—</div><div class="metric-sub">eventos por segundo · inclui snapshots/poll conforme EA</div><div class="sparkline" id="spark-ticks"></div></article>
+          <article class="metric-card"><div class="metric-title">Book atualizado <span class="cyan">●</span></div><div class="metric-value" id="book-rate">—</div><div class="metric-sub">snapshots ou erros recebidos no último segundo</div><div class="metric-subline" id="book-depth">Profundidade atual: —</div></article>
+          <article class="metric-card"><div class="metric-title">Fila de persistência <span class="green">●</span></div><div class="metric-value"><span id="queue-depth">—</span><small class="metric-unit"> / <span id="queue-capacity">—</span></small></div><div class="metric-sub">eventos pendentes na ponte local</div><div class="queue-track"><i id="queue-fill"></i></div></article>
+          <article class="metric-card"><div class="metric-title">Atraso interno <span class="violet">●</span></div><div class="metric-value" id="latency-p95">—</div><div class="metric-sub">p95 recepção → persistência · microsegundos</div><div class="metric-subline">Não mede Clear ou bolsa</div></article>
+        </div>
+
+        <div class="content-grid two-col">
+          <article class="panel">
+            <div class="panel-head"><div><div class="eyebrow">ATIVOS MONITORADOS</div><h2>Mercado observado</h2></div><span class="panel-meta" id="active-count">— ativos</span></div>
+            <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Último</th><th>Bid</th><th>Ask</th><th>Spread</th><th>Book</th><th>Origem</th></tr></thead><tbody id="assets-body"><tr><td colspan="7" class="empty-cell">Aguardando dados do coletor…</td></tr></tbody></table></div>
+            <div class="panel-foot">Valores exibidos conforme campos recebidos pelo MT5. Sem preenchimento ou inferência visual.</div>
+          </article>
+          <article class="panel infra-panel">
+            <div class="panel-head"><div><div class="eyebrow">INFRAESTRUTURA</div><h2>Saúde do sistema</h2></div><span class="status-pill" id="bridge-status">—</span></div>
+            <div class="infra-list">
+              <div><span>Ponte local</span><b id="infra-bridge">—</b></div>
+              <div><span>Conexões MT5</span><b id="infra-connections">—</b></div>
+              <div><span>Eventos recebidos / persistidos</span><b id="infra-events">—</b></div>
+              <div><span>CPU host</span><b id="infra-cpu">—</b></div>
+              <div><span>RAM disponível</span><b id="infra-ram">—</b></div>
+              <div><span>Disco livre</span><b id="infra-disk">—</b></div>
+              <div><span>Dados JSONL</span><b id="infra-data">—</b></div>
+              <div><span>Último evento recebido</span><b id="infra-last">—</b></div>
+            </div>
+            <div class="panel-foot">MT5/Wine é acompanhado por eventos da ponte; sem heartbeat de processo direto nesta interface.</div>
+          </article>
+        </div>
+        <div class="content-grid two-col lower-grid">
+          <article class="panel"><div class="panel-head"><div><div class="eyebrow">QUALIDADE DOS DADOS</div><h2>O que está comprovado</h2></div><button class="text-button" data-go="quality">Acompanhar feed →</button></div>
+            <div class="quality-cards"><div><span class="quality-mark amber">!</span><b>Histórico 499</b><p>Duas respostas idênticas. A causa ainda não foi medida.</p></div><div><span class="quality-mark blue">i</span><b>Book MBP observado</b><p>Snapshots agregados. MBO e ciclo individual de ordens não comprovados.</p></div></div>
+          </article>
+          <article class="panel"><div class="panel-head"><div><div class="eyebrow">RELATÓRIO MAIS RECENTE</div><h2>Auditoria histórica WINZ26</h2></div><span class="report-date">08 DEZ 2026</span></div><p class="report-summary">O MT5 persistiu cobertura histórica parcial. A comparação é aparente e não representa completude do feed ao vivo.</p><div class="report-actions"><a class="button secondary" href="/audit/latest.md" target="_blank">Abrir relatório consolidado</a><a class="button ghost" href="/audit/latest.json" target="_blank">JSON</a></div></article>
+        </div>
+      </section>
+
+      <section class="view" id="view-quality" aria-labelledby="quality-title">
+        <div class="page-heading">
+          <div><div class="eyebrow">AUDITORIA PRIVADA</div><h1 id="quality-title">Qualidade do feed ao vivo</h1><p id="quality-observed">Aguardando a primeira amostra do auditor.</p></div>
+          <span class="status-pill down" id="quality-status" role="status">Aguardando</span>
+        </div>
+        <article class="panel quality-panel">
+          <div class="panel-head"><h2>Fluxo por contrato</h2><span class="panel-meta" id="quality-window">Janela de observação</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Contrato</th><th scope="col">Ticks/s</th><th scope="col">Ticks de negócio/s</th><th scope="col">Snapshots/s</th><th scope="col">Mudanças no book/s</th><th scope="col">Callbacks do book/s</th><th scope="col">Níveis observados</th><th scope="col">Recuperados/s</th></tr></thead>
+            <tbody id="quality-flow"></tbody>
+          </table></div>
+          <p class="panel-foot">As mudanças comparam o conteúdo dos snapshots observados. Ticks de negócio usam as flags do MT5. Os ticks recuperados têm contagem própria.</p>
+        </article>
+        <article class="panel quality-panel">
+          <div class="panel-head"><h2>Tempos internos por etapa</h2><span class="panel-meta">Microsegundos</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Contrato</th><th scope="col">Etapa</th><th scope="col">Amostras</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Jitter (P95 − P50)</th></tr></thead>
+            <tbody id="quality-latency"></tbody>
+          </table></div>
+          <p class="panel-foot">As durações usam o relógio de cada etapa. A latência da bolsa até o servidor segue sem medição.</p>
+        </article>
+        <article class="panel quality-panel">
+          <div class="panel-head"><h2>Horários observados</h2><span class="panel-meta">Brasília · precisão exibida em ms</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Contrato</th><th scope="col">source_time_msc bruto</th><th scope="col">Observação no EA (resolução de 1 s)</th><th scope="col">Recepção na ponte</th><th scope="col">Processamento na ponte</th><th scope="col">Flush do lote</th></tr></thead>
+            <tbody id="quality-timing"></tbody>
+          </table></div>
+          <p class="panel-foot">O timestamp de origem é exibido no valor bruto do MT5, sem conversão de fuso. A diferença observada não valida UTC−03 nem mede latência. As marcas mais recentes por campo podem pertencer a eventos diferentes.</p>
+        </article>
+        <div class="content-grid two-col">
+          <article class="panel"><div class="panel-head"><h2>Filas e conexões</h2></div><div class="infra-list" id="quality-connections"></div></article>
+          <article class="panel"><div class="panel-head"><h2>Recursos do host</h2></div><div class="infra-list" id="quality-resources"></div></article>
+        </div>
+        <article class="panel quality-panel">
+          <div class="panel-head"><h2>Acompanhamento por pregão</h2><span class="panel-meta" id="quality-progress">Campanha em preparação</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Data (BRT)</th><th scope="col">Condição</th><th scope="col">Minutos observados</th><th scope="col">Minutos previstos</th></tr></thead>
+            <tbody id="quality-sessions"></tbody>
+          </table></div>
+          <p class="panel-foot" id="quality-b3">A comparação com o boletim oficial B3 depende da coleta e da reconciliação por pregão.</p>
+        </article>
+        <article class="panel quality-panel">
+          <div class="panel-head"><h2>Limites da medição</h2></div>
+          <ul class="clean-list" id="quality-limitations"><li>O traço indica valor indisponível. O zero indica um valor medido.</li></ul>
+        </article>
+      </section>
+
+      <section class="view" id="view-market">
+        <div class="page-heading"><div><div class="eyebrow">EXPLORAÇÃO DE REGISTROS ORIGINAIS</div><h1>Market Data Explorer</h1><p>Consulta paginada dos JSONL existentes. As linhas repetidas são preservadas.</p></div><span class="read-badge">APPEND ORDER · RAW ROWS</span></div>
+        <article class="panel filter-panel"><div class="filter-grid"><label>Ativo<select id="market-symbol"></select></label><label>Tipo de evento<select id="market-kind"><option value="tick">Ticks</option><option value="book_snapshot">Book snapshots</option><option value="collector_status">Status do coletor</option><option value="recovery_result">Recuperações</option><option value="book_error">Erros do book</option></select></label><label>Data da partição (UTC)<input id="market-date" type="date"></label><label>Desde · hora local<input id="market-from" type="datetime-local"></label><label>Até · hora local<input id="market-to" type="datetime-local"></label><label>Linhas por página<select id="market-limit"><option>50</option><option selected>100</option><option>250</option></select></label><button class="button primary" id="load-events">Consultar dados</button></div><div class="query-note" id="query-note">A partição usa a data UTC de recebimento no Linux; hora local é convertida em epoch pelo navegador. Timestamp original permanece em cada linha.</div></article>
+        <div class="content-grid chart-grid"><article class="panel chart-panel"><div class="panel-head"><div><div class="eyebrow">NEGÓCIOS RECEBIDOS</div><h2>Preço por evento persistido</h2></div><span class="panel-meta" id="chart-meta">Sem consulta</span></div><canvas id="price-chart" height="240" aria-label="Preço negociado por evento"></canvas><div class="panel-foot">Cada ponto representa uma linha retornada do armazenamento; linhas com timestamps iguais não são descartadas.</div></article>
+          <article class="panel query-health"><div class="eyebrow">CONSULTA HISTÓRICA MT5</div><h2>CopyTicksRange</h2><div class="availability unavailable"><span>○</span><b>Controle remoto indisponível</b></div><p>O EA atualmente ativo não expõe uma fila de comandos para novas consultas. A plataforma não dispara consultas nem força reconexão.</p><div class="historical-form"><label>Filtro<select disabled><option>COPY_TICKS_ALL</option><option>COPY_TICKS_TRADE</option><option>COPY_TICKS_INFO</option></select></label><label>Intervalo<input disabled value="Aguardando instrumentação MQL5"></label><button class="button disabled" disabled>Consultar histórico</button></div><small>Não declarado operacional; falta instrumentar erro, duração, ArraySize e paginação sem interromper o EA.</small></article></div>
+        <article class="panel data-panel"><div class="panel-head"><div><div class="eyebrow">EVENTOS ORIGINAIS</div><h2 id="event-title">Ticks</h2></div><div class="panel-tools"><span class="panel-meta" id="event-count">—</span><button class="button ghost small" id="export-csv">Exportar página CSV</button><button class="button ghost small" disabled title="DuckDB/Parquet ainda não instalado">Parquet · pendente</button></div></div><div class="table-wrap explorer-wrap"><table><thead><tr><th>Recebido</th><th>Timestamp original</th><th>Origem</th><th>Último</th><th>Volume</th><th>Bid</th><th>Ask</th><th>Flags / níveis</th></tr></thead><tbody id="events-body"><tr><td colspan="8" class="empty-cell">Selecione ativo, tipo e data.</td></tr></tbody></table></div><div class="pagination"><span id="page-info">—</span><button class="button secondary small" id="next-page" disabled>Próxima página</button></div></article>
+      </section>
+
+      <section class="view" id="view-b3">
+        <div class="page-heading"><div><div class="eyebrow">BOLETIM OFICIAL · HISTÓRICO RECUPERADO</div><h1>Auditoria B3 × MT5</h1><p>Totais oficiais importados comparados aos registros históricos já persistidos.</p></div><span class="read-badge">AUDITORIA APARENTE</span></div>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">PREGÃO DE REFERÊNCIA</div><h2 id="b3-heading">Carregando boletim…</h2></div><a class="button secondary" href="/audit/reports/b3-market-data-audit-2026-12-08.json">Baixar JSON</a></div><div class="table-wrap"><table class="audit-table"><thead><tr><th>Ativo</th><th>Negócios B3</th><th>Recuperados (bruto)</th><th>Cobertura aparente bruta</th><th>Contratos B3</th><th>Volume recebido bruto</th><th>Δ negócios</th><th>Δ volume</th></tr></thead><tbody id="b3-body"><tr><td colspan="8" class="empty-cell">Carregando auditoria…</td></tr></tbody></table></div><div id="b3-limits" class="limitations-list"></div></article>
+        <div class="content-grid two-col"><article class="panel"><div class="eyebrow">IMPORTAR BOLETIM</div><h2>Arquivo oficial B3</h2><p>Envie um ZIP com os boletins. A extração XML será incremental e o relatório será versionado; nenhum boletim será somado a republicações.</p><div class="upload-row"><input type="file" id="b3-file" accept=".zip,application/zip"><input type="date" id="b3-date" value="2026-12-08"><button id="b3-upload" class="button secondary">Analisar ZIP</button></div><div class="query-note" id="upload-status">Importação local somente; limite de 128 MiB. O arquivo original fica preservado.</div></article><article class="panel"><div class="eyebrow">MÉTODO</div><h2>Regras de leitura</h2><ul class="clean-list"><li>Ticks com flags de negócio e de cotação são classificados separadamente.</li><li>Snapshots do book não entram em contagem de trades.</li><li>Assinaturas idênticas permanecem nos dados; possíveis consultas repetidas são relatadas como sobreposição.</li><li>Histórico CopyTicksRange não demonstra completude do feed em tempo real.</li><li>Sem IDs individuais e lifecycle de ordens, MBO não está comprovado.</li></ul></article></div>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">IMPORTAÇÕES VERSIONADAS</div><h2>Histórico de auditorias</h2></div></div><div id="audit-history" class="report-list"></div></article>
+      </section>
+
+      <section class="view" id="view-heatmap">
+        <div class="page-heading"><div><div class="eyebrow">QUANT LIQUIDITY ENGINE · MBP OBSERVADO</div><h1>Mapa de liquidez</h1><p>Canvas em tempo de recepção local. Estados, ticks repetidos e lacunas permanecem explícitos; nada é interpolado.</p></div><span class="read-badge">SOMENTE LEITURA · SEM SINAIS</span></div>
+        <article class="panel filter-panel"><div class="filter-grid compact"><label>Contrato monitorado<select id="book-symbol"></select></label><label>Partição (UTC)<input id="book-date" type="date"></label><label>Snapshots visíveis<select id="book-limit"><option>200</option><option selected>500</option><option>1000</option></select></label><label>Intensidade<input id="heatmap-intensity" type="range" min="10" max="100" value="72"></label><label>Zoom horizontal · tempo <output id="liq-time-zoom-value">1×</output><input id="liq-time-zoom" type="range" min="1" max="8" value="1"></label><label>Zoom vertical · preço <output id="liq-price-zoom-value">1×</output><input id="liq-price-zoom" type="range" min="1" max="8" value="1"></label><label class="check-label"><input id="liq-auto" type="checkbox" checked> Atualização automática · 5 s</label><button class="button primary" id="load-book">Atualizar mapa</button></div><div class="query-note" id="liquidity-quality">A linha do tempo usa collector_seq/recepção do host. source_time_msc é preservado sem conversão de fuso.</div></article>
+        <article class="panel replay-panel"><div class="panel-head"><div><div class="eyebrow">MOTOR HISTÓRICO DETERMINÍSTICO</div><h2>Market Replay · <span id="market-mode-label">LIVE</span></h2></div><button class="button ghost small" id="market-replay-live">Voltar ao LIVE</button></div><div class="replay-controls"><label>Data<input id="market-replay-date" type="date"></label><label>Início BRT<input id="market-replay-start" type="time" step="1" value="09:00:00"></label><label>Fim BRT<input id="market-replay-end" type="time" step="1" value="18:30:00"></label><button class="button primary small" id="market-replay-open">Preparar recorte</button><button class="button secondary small" id="market-replay-play" disabled>▶ Reproduzir</button><button class="button ghost small" id="market-replay-back" disabled>− 1 evento</button><button class="button ghost small" id="market-replay-event-step" disabled>+ 1 evento</button><button class="button ghost small" id="market-replay-time-step" disabled>+ 1 s</button><label>Velocidade<select id="market-replay-speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>5</option><option>10</option><option>50</option></select>×</label></div><label class="replay-range">Cursor do pregão<input id="market-replay-cursor" type="range" min="0" max="1000" value="0" disabled></label><div class="replay-job-progress" id="market-replay-progress-wrap" hidden><progress id="market-replay-progress" max="100"></progress><span id="market-replay-progress-text"></span></div><div class="panel-foot" id="market-replay-status">LIVE · replay ainda não preparado. Pedidos BRT selecionam recepção UTC; relógio original MT5 permanece sem conversão.</div></article>
+        <article class="panel replay-panel"><div class="replay-controls"><button class="button secondary small" id="liq-play">▶ Preview limitado</button><label class="replay-range">Posição na amostra visível<input id="liq-replay-position" type="range" min="0" max="1000" value="1000"></label><span id="liq-replay-time" class="panel-meta">—</span></div><div class="panel-foot">Preview do recorte já carregado no Canvas. O motor histórico acima mantém seu cursor e estado separados.</div></article>
+        <div class="liq-metrics"><article class="metric-card"><div class="metric-title">Spread observado</div><div class="metric-value" id="liq-spread">—</div><div class="metric-sub">melhor ask − melhor bid</div></article><article class="metric-card"><div class="metric-title">Spread Dynamics</div><div class="metric-value" id="liq-spread-delta">—</div><div class="metric-sub">diferença entre snapshots da sessão</div></article><article class="metric-card"><div class="metric-title">Book Imbalance</div><div class="metric-value" id="liq-imbalance">—</div><div class="metric-sub">profundidade visível · até 5 níveis/lado</div></article><article class="metric-card"><div class="metric-title">OFI snapshot proxy</div><div class="metric-value" id="liq-ofi">—</div><div class="metric-sub">entre snapshots observados</div></article><article class="metric-card"><div class="metric-title">Microprice</div><div class="metric-value" id="liq-microprice">—</div><div class="metric-sub">ponderado pelo tamanho visível</div></article><article class="metric-card"><div class="metric-title">Volume Delta</div><div class="metric-value" id="liq-delta">—</div><div class="metric-sub">só flags explícitas buy/sell</div></article><article class="metric-card"><div class="metric-title">Cumulative Delta</div><div class="metric-value" id="liq-cvd">—</div><div class="metric-sub">reinicia no início da amostra</div></article><article class="metric-card"><div class="metric-title">Reposição proxy</div><div class="metric-value" id="liq-replenishment">—</div><div class="metric-sub">mudança de tamanho MBP observada</div></article><article class="metric-card"><div class="metric-title">Retirada proxy</div><div class="metric-value" id="liq-withdrawal">—</div><div class="metric-sub">não identifica cancelamentos</div></article></div>
+        <div class="liq-layout"><article class="panel heatmap-panel"><div class="panel-head"><div><div class="eyebrow">BOOK + NEGÓCIOS OBSERVADOS</div><h2 id="heatmap-title">Liquidez por preço e tempo</h2></div><div class="panel-tools"><span id="heatmap-meta" class="panel-meta">—</span><button class="button ghost small" id="liq-fullscreen" type="button">Tela cheia</button></div></div><div class="heatmap-scroll"><canvas id="heatmap" height="500" aria-label="Heatmap de snapshots e negócios observados"></canvas></div><div class="legend"><span><i class="bid-swatch"></i>Bid MBP</span><span><i class="ask-swatch"></i>Ask MBP</span><span><i class="trade-buy-swatch"></i>Negócio buy flag</span><span><i class="trade-sell-swatch"></i>Negócio sell flag</span><span>traços = eventos observados, sem persistência interpolada</span></div><div class="panel-foot" id="heatmap-note">Aguardando dados privados.</div></article>
+          <aside class="liq-side"><article class="panel"><div class="panel-head"><div><div class="eyebrow">ESTADO MAIS RECENTE NO REPLAY</div><h2>Book lateral</h2></div><span id="liq-book-time" class="panel-meta">—</span></div><div class="side-book"><div><b class="ask-text">ASK</b><div id="liq-asks"></div></div><div class="spread-chip">Spread <b id="liq-side-spread">—</b></div><div><b class="bid-text">BID</b><div id="liq-bids"></div></div></div></article>
+            <article class="panel"><div class="panel-head"><div><div class="eyebrow">AMOSTRA OBSERVADA</div><h2>Volume Profile</h2></div></div><canvas id="liq-volume-profile" height="220" aria-label="Volume Profile dos ticks observados"></canvas><div class="table-wrap"><table><thead><tr><th>Preço</th><th>Volume somado</th></tr></thead><tbody id="liq-volume-price"></tbody></table></div><div class="panel-foot">Unidades recebidas do MT5; linhas repetidas contam como observações distintas.</div></article>
+            <article class="panel"><div class="panel-head"><div><div class="eyebrow">CUSTO DO VISUALIZADOR</div><h2>Render e recurso</h2></div></div><div id="liq-performance" class="infra-list"></div><div class="panel-foot">FPS/tempo medidos no navegador. GPU não é exposta pela API padrão Canvas.</div></article></aside></div>
+        <details class="panel formula-panel"><summary>Fórmulas, premissas e limitações</summary><div class="formula-grid" id="liq-formulas"></div><ul class="clean-list" id="liq-limitations"></ul></details>
+      </section>
+
+      <section class="view" id="view-microstructure">
+        <div class="page-heading"><div><div class="eyebrow">QUANT MICROSTRUCTURE ENGINE V1</div><h1>Microstructure Lab</h1><p>Features matemáticas causais sobre eventos observados. Estado experimental, sem sinais e sem ordens.</p></div><span class="read-badge">LIVE / REPLAY · READ ONLY</span></div>
+        <article class="panel filter-panel"><div class="filter-grid compact"><label>Contrato<select id="micro-symbol"></select></label><label>Modo<select id="micro-mode"><option value="LIVE">LIVE · amostra JSONL recente</option><option value="REPLAY">REPLAY · cursor atual</option></select></label><button class="button primary" id="micro-refresh">Calcular prefixo observado</button><span id="micro-status" class="panel-meta">Aguardando consulta local.</span></div><div class="query-note">LIVE reconstrói uma janela limitada do JSONL privado e não representa a sessão completa. REPLAY consome somente eventos até o cursor selecionado. Timestamps de origem permanecem sem conversão.</div></article>
+        <div class="metric-grid" id="micro-summary"></div>
+        <article class="panel data-panel"><div class="panel-head"><div><div class="eyebrow">FEATURE VECTOR VERSIONADO</div><h2>Valores, validade e proveniência</h2></div><span class="panel-meta" id="micro-meta">—</span></div><div class="table-wrap"><table><thead><tr><th>Feature</th><th>Valor</th><th>Unidade</th><th>Classe</th><th>Validade</th><th>Qualidade</th><th>Cobertura</th><th>Proveniência</th></tr></thead><tbody id="micro-features"><tr><td colspan="8" class="empty-cell">Selecione um contrato e calcule uma amostra local.</td></tr></tbody></table></div></article>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">JANELAS CONFIGURADAS</div><h2>Tempo, eventos e volume</h2></div></div><div id="micro-windows" class="module-grid"></div><div class="panel-foot">Janelas são parâmetros experimentais. Quando a cobertura observada é insuficiente, as features retornam inválidas.</div></article>
+      </section>
+
+      <section class="view" id="view-intelligence">
+        <div class="page-heading"><div><div class="eyebrow">QUANTITATIVE INTELLIGENCE ENGINE V1</div><h1>Intelligence Lab</h1><p>Scores descritivos e estatística causal sobre eventos observados; probabilidades e modelos finais permanecem desativados.</p></div><span class="read-badge">LIVE / REPLAY · READ ONLY</span></div>
+        <article class="panel filter-panel"><div class="filter-grid compact"><label>Contrato<select id="int-symbol"></select></label><label>Modo<select id="int-mode"><option value="LIVE">LIVE · recorte JSONL limitado</option><option value="REPLAY">REPLAY · prefixo no cursor atual</option></select></label><button class="button primary" id="int-refresh">Atualizar análise</button><span id="int-status" class="panel-meta">Aguardando consulta local.</span></div><div class="query-note">Scores são heurísticas, não probabilidades. O feed não comprovou identidade institucional. Dados limitados, incompletos ou obsoletos invalidam inferências; relógio de origem não é usado.</div></article>
+        <div class="metric-grid" id="int-summary"><article class="metric-card"><div class="metric-title">Estado</div><div class="metric-value">Aguardando</div></article></div>
+        <div class="content-grid two-col">
+          <article class="panel"><div class="panel-head"><div><div class="eyebrow">HEURÍSTICAS OBSERVADAS</div><h2>Pressão, liquidez e regime</h2></div></div><div class="table-wrap"><table><thead><tr><th>Indicador</th><th>Valor</th><th>Interpretação</th><th>Validade</th></tr></thead><tbody id="int-scores"><tr><td colspan="4" class="empty-cell">Selecione um ativo.</td></tr></tbody></table></div><div class="panel-foot">“Atividade institucional” é apenas um proxy de anomalia adaptativa de tamanho/volume, sem atribuição a investidor ou instituição.</div></article>
+          <article class="panel"><div class="panel-head"><div><div class="eyebrow">CLASSIFICAÇÃO</div><h2>Regime e dados</h2></div></div><div class="infra-list" id="int-quality"></div><div class="panel-foot">Regimes experimentais usam somente dados do prefixo disponível. A timeline corresponde à recepção local.</div></article>
+        </div>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">MODELOS</div><h2>Probabilidades e prontidão</h2></div></div><div id="int-models" class="module-grid"></div><div class="panel-foot">Horizontes de 1, 2, 5, 10, 30 e 60 segundos são hipóteses de pesquisa. Nenhuma probabilidade será mostrada antes de treino elegível, calibração separada e validação fora da amostra.</div></article>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">ESTATÍSTICA EXPLORATÓRIA</div><h2>Anomalias, dependência e mudança de distribuição</h2></div></div><div class="table-wrap"><table><thead><tr><th>Variável</th><th>Z robusto passado</th><th>Percentil passado</th><th>Shift descritivo</th><th>Estado</th></tr></thead><tbody id="int-statistics"><tr><td colspan="5" class="empty-cell">Aguardando dados suficientes para warm-up.</td></tr></tbody></table></div><div class="panel-foot" id="int-correlation">Correlações são descrições condicionadas ao recorte, não evidência preditiva.</div></article>
+        <details class="panel formula-panel"><summary>Limites e estado dos dados de participantes</summary><div id="int-limitations" class="query-note">IDs de corretoras, ordens e participantes permanecem indisponíveis quando não fornecidos pelo feed. Profit não foi integrado.</div></details>
+      </section>
+
+      <section class="view" id="view-strategy">
+        <div class="page-heading"><div><div class="eyebrow">QUANT STRATEGY & SIGNAL ENGINE V1</div><h1>Strategy Lab</h1><p>Hipóteses experimentais sobre eventos observados. Não são recomendações; nenhuma ordem pode ser enviada.</p></div><span class="read-badge">LIVE / REPLAY · READ ONLY</span></div>
+        <article class="panel filter-panel"><div class="filter-grid compact"><label>Contrato<select id="strategy-symbol"></select></label><label>Modo<select id="strategy-mode"><option value="LIVE">LIVE · recorte JSONL limitado</option><option value="REPLAY">REPLAY · prefixo no cursor atual</option></select></label><label>Volatilidade máxima 1 s<input id="strategy-max-vol" type="number" min="0.0000001" step="any" placeholder="sem limite explícito"></label><label>Spread relativo máximo<input id="strategy-max-spread" type="number" min="0.0000001" step="any" value="0.0005"></label><label>Limite de fluxo<input id="strategy-flow-threshold" type="number" min="0.000001" max="1" step="any" value="0.25"></label><button class="button primary" id="strategy-refresh">Avaliar hipóteses</button><button class="button secondary" id="strategy-apply-profile" type="button">Aplicar ao Paper e gráfico</button><span id="strategy-status" class="panel-meta">Somente leitura; aguardando consulta local.</span><span id="strategy-profile-status" class="panel-meta">Perfil compartilhado ainda não carregado.</span><span id="strategy-chart-status" class="panel-meta">Estado enviado ao MT5 aguardando runtime.</span></div><div class="query-note">O perfil aplicado é a mesma configuração usada pelo Paper runtime e refletida no indicador MT5 após o próximo evento. Isso altera somente estratégia simulada; o risco e os bloqueios de qualidade continuam fail-closed. BUY/SELL/HOLD/EXIT/INVALID são estados experimentais. Scores não são probabilidades.</div></article>
+        <div class="metric-grid" id="strategy-summary"><article class="metric-card"><div class="metric-title">Estado</div><div class="metric-value">Aguardando</div></article></div>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">SINAIS EXPERIMENTAIS · SEM ORDENS</div><h2>Hipóteses avaliadas</h2></div><span class="panel-meta" id="strategy-meta">Probabilidades calibradas indisponíveis</span></div><div class="table-wrap"><table><thead><tr><th>Estado</th><th>Estratégia</th><th>Horizonte</th><th>Score heurístico</th><th>Probabilidade</th><th>Motivo / condições</th></tr></thead><tbody id="strategy-signals"><tr><td colspan="6" class="empty-cell">Aguardando consulta.</td></tr></tbody></table></div><div class="panel-foot">Sem persistência de sinais nesta versão. LIVE usa recorte limitado; REPLAY usa somente o prefixo até o cursor. Nenhuma simulação presume execução por toque de preço.</div></article>
+        <div class="content-grid two-col"><article class="panel"><div class="panel-head"><div><div class="eyebrow">CONFLUÊNCIA</div><h2>Condições independentes</h2></div></div><div id="strategy-confluence" class="query-note">Confluência não calculada.</div></article><article class="panel"><div class="panel-head"><div><div class="eyebrow">EXPECTATIVA ECONÔMICA</div><h2>Custos e validação</h2></div></div><div id="strategy-economics" class="query-note">Indisponível sem probabilidades calibradas, preços de execução e custos observados.</div></article></div>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">CATÁLOGO EXPERIMENTAL</div><h2>Estratégias e requisitos</h2></div></div><div id="strategy-catalog" class="module-grid"></div></article>
+      </section>
+
+      <section class="view" id="view-backtest">
+        <div class="page-heading"><div><div class="eyebrow">QUANT BACKTESTING & EXECUTION SIMULATOR V1</div><h1>Backtesting Lab</h1><p>Simulação determinística sobre um Market Replay preparado; nenhum acesso a corretora ou envio de ordens.</p></div><span class="read-badge">BACKTEST · READ ONLY · LIVE OFF</span></div>
+        <article class="panel filter-panel"><div class="filter-grid compact">
+          <label>Ativo<select id="backtest-symbol"></select></label>
+          <label>Pregão disponível<select id="backtest-date"></select></label>
+          <label>Início BRT<input id="backtest-start" type="time" step="1" value="09:00:00"></label>
+          <label>Fim BRT<input id="backtest-end" type="time" step="1" value="18:30:00"></label>
+          <button class="button secondary" id="backtest-prepare" type="button">Preparar pregão completo</button>
+          <label>Replay selecionado<span class="input-readout" id="backtest-replay-id">Selecione o ativo e o pregão.</span></label>
+          <label>Estratégia QSE-014<select id="backtest-strategy"></select></label>
+          <label>Ordem<select id="backtest-order-type"><option value="market">A mercado</option><option value="limit">Limitada</option><option value="stop">Stop</option></select></label>
+          <label>Cenário MBP<select id="backtest-scenario"><option value="conservative">Conservador</option><option value="intermediate">Intermediário</option><option value="optimistic">Otimista</option></select></label>
+          <label>Contratos<input id="backtest-quantity" type="number" min="1" max="100" value="1"></label>
+          <label>Tick size<input id="backtest-tick-size" type="number" min="0.000001" step="any" value="1"></label>
+          <label>Latência simulada (ms)<input id="backtest-latency" type="number" min="0" max="60000" value="0"></label>
+          <label>Slippage máximo (ticks)<input id="backtest-slippage" type="number" min="0" max="100" value="3"></label>
+          <label>Comissão · moeda/contrato/lado<input id="backtest-commission" type="number" min="0" step="any" value="0"></label>
+          <label>Emolumentos · moeda/contrato/lado<input id="backtest-exchange-fee" type="number" min="0" step="any" value="0"></label>
+          <label>Valor por ponto · moeda<input id="backtest-point-value" type="number" min="0.0000001" step="any" placeholder="carregado por contrato"></label>
+          <label>Capital inicial simulado · referência R$<input id="backtest-capital" type="number" min="0" step="any" value="600"></label>
+          <label>Stop (ticks)<input id="backtest-stop" type="number" min="0" step="any" placeholder="desativado"></label>
+          <label>Alvo (ticks)<input id="backtest-target" type="number" min="0" step="any" placeholder="desativado"></label>
+          <label>Volatilidade máxima 1 s<input id="backtest-max-vol" type="number" min="0.0000001" step="any" placeholder="obrigatória para avaliar"></label>
+          <div class="panel-foot"><strong>Indicadores da estratégia</strong> · selecione os componentes que permanecerão habilitados no teste.</div>
+          <div id="backtest-indicators" class="module-grid"><div class="empty-cell">Carregando indicadores requeridos…</div></div>
+          <div class="panel-foot" id="backtest-indicator-version">Configuração de indicadores ainda não versionada.</div>
+          <button class="button primary" id="backtest-run" type="button">EXECUTAR BACKTEST</button>
+          <span class="panel-meta" id="backtest-status">Selecione um pregão; a preparação usa o replay existente.</span>
+        </div><div class="panel-foot" id="backtest-spec-origin">Especificação ainda não carregada; selecione o ativo.</div><div class="replay-job-progress" id="backtest-replay-progress-wrap" hidden><progress id="backtest-replay-progress" max="100"></progress><span id="backtest-replay-progress-text"></span></div><div class="query-note" id="backtest-data-diagnostic">A seleção é feita aqui e prepara automaticamente o mesmo Market Replay usado pelo Liquidity Engine. Execução a mercado requer book futuro observado; ordem limitada requer negócio posterior atravessando o preço e agressão oposta explícita. Custos comissão e emolumentos em zero permanecem não configurados; resultado líquido em moeda não é validado enquanto permanecerem zerados.</div></article>
+        <div class="metric-grid" id="backtest-summary"><article class="metric-card"><div class="metric-title">Estado</div><div class="metric-value">Aguardando replay</div></article></div>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">DECISÕES CAUSAIS</div><h2>Indicadores no replay</h2></div><span class="panel-meta" id="backtest-indicator-result-meta">Nenhum resultado carregado</span></div><div class="table-wrap"><table><thead><tr><th>Indicador</th><th>Habilitado</th><th>Válido</th><th>Eventos avaliados</th></tr></thead><tbody id="backtest-indicator-decisions"><tr><td colspan="4" class="empty-cell">As decisões por indicador aparecerão após a execução.</td></tr></tbody></table></div></article>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">RESULTADO PRIVADO VERSIONADO</div><h2>Operações simuladas</h2></div><span class="panel-meta" id="backtest-meta">Nenhum resultado carregado</span></div><div class="table-wrap"><table><thead><tr><th>Lado</th><th>Entrada</th><th>Saída</th><th>Qtd.</th><th>Resultado líquido (pontos)</th><th>MAE</th><th>MFE</th><th>Saída</th><th>Cenário</th></tr></thead><tbody id="backtest-trades"><tr><td colspan="9" class="empty-cell">Resultados reais do replay aparecerão aqui; não são enviados ao portal público.</td></tr></tbody></table></div><div class="panel-foot" id="backtest-limitations">Intervalos de confiança e otimização permanecem indisponíveis enquanto a amostra não for completa e independente.</div></article>
+      </section>
+
+      <section class="view" id="view-paper">
+        <div class="page-heading"><div><div class="eyebrow">SIMULAÇÃO LOCAL · RISK GATE</div><h1>Paper Trading & Gestão de Risco</h1><p>O runtime acompanha o feed real, mas não opera com dados cuja qualidade não esteja validada. Nenhuma ordem financeira é transmitida.</p></div><span class="read-badge">PAPER · LIVE TRADING DISABLED</span></div>
+        <div class="metric-grid" id="paper-summary"><article class="metric-card"><div class="metric-title">Estado</div><div class="metric-value">Aguardando runtime</div></article></div>
+        <article class="panel safety-panel"><span class="shield large">✓</span><div><h2>Bloqueios e decisões</h2><p id="paper-blockers">O Paper Trading é fail-closed. Limites atuais são defaults de engenharia para teste e não foram aprovados como parâmetros financeiros do proprietário.</p></div></article>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">SIMULAÇÃO PRIVADA</div><h2>Posições e operações simuladas</h2></div><span class="panel-meta" id="paper-meta">Nenhuma ordem financeira · sem corretora</span></div><div class="table-wrap"><table><thead><tr><th>Contrato</th><th>Estado</th><th>Posição</th><th>Operações</th><th>Rejeições</th><th>Razões recentes</th></tr></thead><tbody id="paper-symbols"><tr><td colspan="6" class="empty-cell">Aguardando estado local.</td></tr></tbody></table></div><div class="panel-foot">A entrada simulada exige sinal permitido pelo Strategy Engine, risk gate e preenchimento em book observado posterior. Stops/alvos são acionados por cotação observada e executados somente em book posterior; MBP não revela posição de fila.</div></article>
+      </section>
+
+      <section class="view" id="view-reports">
+        <div class="page-heading"><div><div class="eyebrow">EVIDÊNCIAS E DOCUMENTAÇÃO</div><h1>Relatórios técnicos</h1><p>Documentos versionados e status consolidado, sem substituir evidências anteriores.</p></div><a class="button primary" href="/audit/latest.md" target="_blank">Abrir latest.md</a></div>
+        <article class="panel"><div id="reports-list" class="report-list"></div></article>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">ESTADO CONSOLIDADO</div><h2>Latest report · JSON</h2></div><a class="button ghost small" href="/audit/latest.json" target="_blank">Visualizar JSON</a></div><pre class="json-preview" id="latest-json">Carregando…</pre></article>
+      </section>
+
+      <section class="view" id="view-ai">
+        <div class="page-heading"><div><div class="eyebrow">CONTEXTO PARA CHATGPT E CODEX</div><h1>AI Development Center</h1><p>Registro técnico manual. Conteúdo é texto inerte e nunca executa comandos.</p></div><span class="read-badge">READ ONLY · SANITIZED</span></div>
+        <div class="content-grid two-col"><article class="panel"><div class="eyebrow">ÚLTIMA TAREFA</div><h2>Estado atual do projeto</h2><div id="ai-context" class="context-box">Carregando contexto consolidado…</div><div class="report-actions"><a class="button secondary" href="/audit/latest.md" target="_blank">Contexto Markdown</a><a class="button ghost" href="/audit/latest.json" target="_blank">Contexto JSON</a></div></article>
+          <article class="panel"><div class="eyebrow">REGISTRO MANUAL</div><h2>Associar prompt e resultado</h2><form id="prompt-form" class="prompt-form"><label>Objetivo<input name="objective" maxlength="2000" required placeholder="Ex.: investigar lacuna de histórico"></label><label>Prompt enviado ao Codex<textarea name="prompt" maxlength="100000" required rows="6" placeholder="Cole o prompt enviado"></textarea></label><label>Status<select name="status"><option value="received">Recebido</option><option value="in_progress">Em andamento</option><option value="complete">Concluído</option><option value="blocked">Pendente / bloqueado</option></select></label><label>Resultado / evidência<textarea name="result" maxlength="20000" rows="4" placeholder="Resumo e links dos arquivos gerados"></textarea></label><button class="button primary" type="submit">Registrar tarefa</button><div id="prompt-result" class="query-note">O histórico de prompts fica em arquivo local privado e é omitido do portal técnico.</div></form></article></div>
+        <article class="panel"><div class="panel-head"><div><div class="eyebrow">REGISTROS LOCAIS</div><h2>Tarefas anotadas</h2></div></div><div id="prompt-list" class="report-list"></div></article>
+      </section>
+
+      <section class="view" id="view-future">
+        <div class="page-heading"><div><div class="eyebrow">MÓDULOS FUTUROS · SEM RESULTADOS FABRICADOS</div><h1>Laboratório quantitativo</h1><p>Interfaces e estudos ficam inativos enquanto a qualidade histórica não estiver comprovada.</p></div><span class="read-badge muted-badge">NÃO IMPLEMENTADO</span></div>
+        <div class="module-grid" id="future-modules"></div>
+        <article class="panel safety-panel"><span class="shield large">✓</span><div><h2>Execução real desabilitada</h2><p>O backend web não possui rota de envio de ordens. O Strategy Lab contém apenas hipóteses experimentais não validadas; 70% de acerto permanece meta de pesquisa, não resultado.</p></div></article>
+      </section>
+
+      <footer class="app-footer"><span>Quant Scalping Engine · infraestrutura local de pesquisa</span><span id="footer-time">—</span><span>Sem ordens · sem dados inventados</span></footer>
+    </main>
+  </div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
