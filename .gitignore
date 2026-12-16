@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+runtime/
+data/
+*.sqlite3
+*.jsonl
